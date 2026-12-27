@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>Escape 12O 3D · Aventura del Bebé en el Hospital 12 de Octubre</title>
+  <meta name="description" content="Videojuego escape room en 3D por el plano del Hospital Universitario 12 de Octubre de Madrid. Controla a un bebé recién nacido, habla con médicos, enfermeras, celadores y pacientes, y llega hasta Metro Línea 3.">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230b161f'/%3E%3Crect x='12' y='6' width='8' height='20' rx='2' fill='%2322a885'/%3E%3Crect x='6' y='12' width='20' height='8' rx='2' fill='%2322a885'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="game-shell">
+    <!-- Real-time 3D WebGL canvas -->
+    <canvas id="game-canvas" aria-label="Hospital Universitario 12 de Octubre en 3D"></canvas>
+
+    <!-- Projected 3D world labels (NPC bubbles, action tags, room signs) -->
+    <div id="world-labels" aria-hidden="true"></div>
+
+    <!-- Right-half invisible touch look surface for mobile/tablet drag camera -->
+    <div id="look-touch-zone" class="hidden" aria-hidden="true"></div>
+
+    <!-- Top HUD -->
+    <header id="hud-top" class="hud hidden" aria-label="Información de partida">
+      <div class="hud-cluster hud-location">
+        <span id="hud-wing-dot" class="wing-dot"></span>
+        <div class="hud-room-text">
+          <span id="hud-room-code" class="mono-label">PB · MÓD. A</span>
+          <span id="hud-room-name" class="room-title">Vestíbulo Principal</span>
+        </div>
+      </div>
+
+      <div class="hud-cluster hud-center">
+        <div class="hud-metric" title="Tiempo transcurrido">
+          <span class="mono-label">TIEMPO</span>
+          <span id="hud-timer" class="mono-value">00:00</span>
+        </div>
+        <div class="hud-divider"></div>
+        <div class="hud-metric" title="Código de evacuación">
+          <span class="mono-label">CÓDIGO</span>
+          <span id="hud-code-slots" class="code-slots">
+            <span class="slot" data-slot="0">–</span>
+            <span class="slot" data-slot="1">–</span>
+            <span class="slot" data-slot="2">–</span>
+            <span class="slot" data-slot="3">–</span>
+          </span>
+        </div>
+        <div class="hud-divider hide-sm"></div>
+        <div class="hud-metric hide-sm" title="Salas exploradas">
+          <span class="mono-label">SALAS</span>
+          <span id="hud-rooms" class="mono-value">1/12</span>
+        </div>
+      </div>
+
+      <div class="hud-cluster hud-actions">
+        <button id="btn-guide" class="icon-btn active-toggle" type="button" title="Mostrar u ocultar flecha guía (G)" aria-label="Flecha guía">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="3 11 22 2 13 21 11 13 3 11"></polygon>
+          </svg>
+        </button>
+        <button id="btn-cam-mode" class="icon-btn" type="button" title="Cambiar perspectiva 3D: Bebé / Maqueta (C)" aria-label="Cambiar perspectiva 3D">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+            <circle cx="12" cy="13" r="4"></circle>
+          </svg>
+        </button>
+        <button id="btn-theme" class="icon-btn" type="button" title="Cambiar luz: Noche / Día (V)" aria-label="Cambiar iluminación">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41-1.41"></path>
+          </svg>
+        </button>
+        <button id="btn-map" class="icon-btn" type="button" title="Plano completo (M)" aria-label="Abrir plano completo">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"></polygon>
+            <line x1="9" y1="3" x2="9" y2="18"></line>
+            <line x1="15" y1="6" x2="15" y2="21"></line>
+          </svg>
+        </button>
+        <button id="btn-journal" class="icon-btn" type="button" title="Cuaderno de pistas (J)" aria-label="Abrir cuaderno de pistas">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+            <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+            <line x1="9" y1="7" x2="16" y2="7"></line>
+            <line x1="9" y1="11" x2="14" y2="11"></line>
+          </svg>
+          <span id="journal-badge" class="badge hidden">0</span>
+        </button>
+        <button id="btn-audio" class="icon-btn" type="button" title="Activar o silenciar sonido" aria-label="Sonido">
+          <svg id="audio-icon-on" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+          </svg>
+          <svg id="audio-icon-off" class="hidden" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <line x1="23" y1="9" x2="17" y2="15"></line>
+            <line x1="17" y1="9" x2="23" y2="15"></line>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Bottom compact inventory & objective strip (center, leaves room for left joystick & right camera circle!) -->
+    <div id="hud-bottom" class="hud-center-bottom hidden" aria-label="Inventario y objetivo">
+      <div class="hud-cluster hud-strip">
+        <div id="keycard-strip" class="keycard-strip" title="Tarjetas de acceso">
+          <div class="keycard-slot locked" data-key="verde" title="Tarjeta Verde (Pasillo Central)">V</div>
+          <div class="keycard-slot locked" data-key="blanca" title="Tarjeta Blanca (Módulos D y E)">B</div>
+          <div class="keycard-slot locked" data-key="mostaza" title="Tarjeta Mostaza (Pasarela CAA)">M</div>
+          <div class="keycard-slot locked" data-key="azul" title="Tarjeta Azul (Edificio Azul · Salida)">A</div>
+        </div>
+        <div class="hud-divider"></div>
+        <span id="objective-text" class="objective-compact">Habla con Enfermera Carmen o ve a Urgencias (norte).</span>
+      </div>
+    </div>
+
+    <!-- Dual Virtual Touch Controls: LEFT circle (move joystick) + RIGHT circle (3D camera look + action buttons) -->
+    <div id="touch-controls" class="hidden" aria-label="Controles del juego">
+      <!-- LEFT: Analog circular joystick -->
+      <div id="joystick-zone" class="control-circle-wrap" aria-label="Joystick para caminar">
+        <div id="joystick-base" class="joystick-base">
+          <div class="joy-ring-marks" aria-hidden="true"></div>
+          <div id="joystick-knob" class="joystick-knob">
+            <span>▲</span>
+          </div>
+        </div>
+        <span class="control-caption">MOVER</span>
+      </div>
+
+      <!-- RIGHT: Camera orbit circle + action button + perspective toggle -->
+      <div id="right-controls" class="right-controls-wrap">
+        <button id="btn-interact" class="action-fab hidden" type="button" aria-label="Interactuar o hablar">
+          <span id="action-fab-icon">💬</span>
+          <span id="action-fab-text">HABLAR</span>
+        </button>
+
+        <div class="camera-circle-row">
+          <button id="btn-quick-babble" class="mini-fab" type="button" title="¡Aguu! (Balbucear)" aria-label="Balbucear">
+            👶
+          </button>
+          <div id="camera-zone" class="control-circle-wrap" aria-label="Círculo de cambio de vista 3D">
+            <div id="camera-base" class="camera-base">
+              <div class="cam-ring-marks" aria-hidden="true"></div>
+              <div id="camera-knob" class="camera-knob">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"></path>
+                  <circle cx="12" cy="12" r="3"></circle>
+                </svg>
+              </div>
+            </div>
+            <span class="control-caption">VISTA 3D</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Subtle toast notifications -->
+    <div id="toast-container" aria-live="polite" aria-atomic="true"></div>
+
+    <!-- TITLE SCREEN -->
+    <section id="title-screen" class="overlay-screen" aria-label="Pantalla de inicio">
+      <div class="title-card">
+        <div class="blueprint-meta">
+          <span>COMUNIDAD DE MADRID · AVDA. DE CÓRDOBA S/N</span>
+          <span>RECORRIDO 3D · MÓVIL Y ORDENADOR</span>
+        </div>
+
+        <div class="title-brand">
+          <div class="hospital-cross" aria-hidden="true">
+            <span></span>
+            <span></span>
+          </div>
+          <div>
+            <p class="title-eyebrow">ESCAPE ROOM 3D · BEBÉ EXPLORADOR</p>
+            <h1>Escape 12 de Octubre 3D</h1>
+          </div>
+        </div>
+
+        <p class="title-lead">
+          Acabas de nacer en el <strong>Hospital 12 de Octubre</strong> y quieres salir a conocer Madrid.
+          Recorre en <strong>3D</strong> sus pasillos y módulos dando pasitos, <strong>habla con enfermeras, médicos, celadores y pacientes</strong>,
+          y reúne las <strong>4 cifras del código</strong> para llegar a <strong>Metro 12 de Octubre (L3)</strong>.
+        </p>
+
+        <div class="title-legend">
+          <div class="legend-item"><span class="swatch green"></span>Círculo izq. / WASD: caminar</div>
+          <div class="legend-item"><span class="swatch blue"></span>Círculo dcho. / arrastrar: vista 3D</div>
+          <div class="legend-item"><span class="swatch mustard"></span>Habla con 10 personajes reales</div>
+          <div class="legend-item"><span class="swatch red"></span>Resuelve las 6 pruebas clínicas</div>
+        </div>
+
+        <div class="baby-customizer">
+          <span class="mono-label">COLOR DEL BEBÉ:</span>
+          <div class="baby-swatches" role="group" aria-label="Elige el color del gorrito y body del bebé">
+            <button type="button" class="baby-swatch selected" data-baby-color="celeste" title="Celeste" style="background:#62b6ea" aria-label="Celeste"></button>
+            <button type="button" class="baby-swatch" data-baby-color="rosa" title="Rosa" style="background:#eb8aa8" aria-label="Rosa"></button>
+            <button type="button" class="baby-swatch" data-baby-color="verde" title="Verde 12O" style="background:#22a885" aria-label="Verde 12O"></button>
+            <button type="button" class="baby-swatch" data-baby-color="sol" title="Amarillo Sol" style="background:#f0b44b" aria-label="Amarillo Sol"></button>
+          </div>
+          <span id="title-best-time" class="best-time-chip hidden"></span>
+        </div>
+
+        <div class="title-actions">
+          <button id="btn-start" class="btn-primary" type="button">
+            Iniciar aventura 3D
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="5" y1="12" x2="19" y2="12"></line>
+              <polyline points="12 5 19 12 12 19"></polyline>
+            </svg>
+          </button>
+          <button id="btn-how" class="btn-secondary" type="button">Cómo se juega</button>
+        </div>
+
+        <p class="title-disclaimer">
+          Recreación ficticia e inspirada en la distribución general de edificios del Hospital Universitario 12 de Octubre. No sustituye planos oficiales ni señalización de emergencia.
+        </p>
+      </div>
+    </section>
+
+    <!-- HOW TO PLAY MODAL -->
+    <div id="how-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="how-title">
+      <div class="modal-card modal-compact">
+        <div class="modal-header">
+          <div>
+            <span class="mono-label">GUÍA DEL BEBÉ</span>
+            <h2 id="how-title">Cómo se juega</h2>
+          </div>
+          <button class="modal-close" data-close-modal="how-modal" type="button" aria-label="Cerrar">×</button>
+        </div>
+        <div class="modal-body">
+          <ul class="guide-list">
+            <li><strong>Caminar (izquierda):</strong> Arrastra el círculo izquierdo en móvil o usa <kbd>WASD</kbd> / <kbd>Flechas</kbd> en ordenador.</li>
+            <li><strong>Cambiar vista 3D (derecha):</strong> Arrastra el círculo derecho (o cualquier zona libre del lado derecho) para girar la cámara alrededor del bebé. Pulsa <kbd>C</kbd> o el icono de cámara para alternar entre vista <em>Bebé 3D</em> y <em>Maqueta aérea</em>.</li>
+            <li><strong>Hablar y examinar:</strong> Acércate a médicos, enfermeras, celadores, pacientes o consolas y pulsa el botón flotante <strong>HABLAR / EXAMINAR</strong> (o <kbd>E</kbd>).</li>
+            <li><strong>Tarjetas y código:</strong> Consigue las tarjetas <strong>Verde → Blanca → Mostaza → Azul</strong> y las <strong>4 cifras (I–IV)</strong> para abrir la salida del Edificio Azul hacia Metro L3.</li>
+          </ul>
+        </div>
+        <div class="modal-footer">
+          <button class="btn-primary" data-close-modal="how-modal" type="button">¡Listo!</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- NPC DIALOGUE MODAL -->
+    <div id="dialogue-modal" class="modal-backdrop modal-dialogue hidden" role="dialog" aria-modal="true" aria-labelledby="dlg-name">
+      <div class="modal-card dialogue-card">
+        <div class="modal-header dialogue-header">
+          <div class="dlg-person">
+            <span id="dlg-avatar" class="dlg-avatar"></span>
+            <div>
+              <span id="dlg-role" class="mono-label">ENFERMERÍA</span>
+              <h2 id="dlg-name">Enfermera Carmen</h2>
+            </div>
+          </div>
+          <button class="modal-close" data-close-modal="dialogue-modal" type="button" aria-label="Cerrar">×</button>
+        </div>
+        <div class="modal-body">
+          <p id="dlg-speech" class="dlg-speech"></p>
+          <div id="dlg-options" class="dlg-options"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- INTERACTIVE PUZZLE / CLUE MODAL -->
+    <div id="interaction-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div id="interaction-card" class="modal-card">
+        <div class="modal-header">
+          <div>
+            <span id="modal-room-tag" class="mono-label">PB · URG</span>
+            <h2 id="modal-title">Terminal</h2>
+          </div>
+          <button id="modal-close-btn" class="modal-close" type="button" aria-label="Cerrar">×</button>
+        </div>
+        <div id="modal-body" class="modal-body"></div>
+        <div id="modal-footer" class="modal-footer"></div>
+      </div>
+    </div>
+
+    <!-- FULL BLUEPRINT MAP OVERLAY -->
+    <div id="map-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="map-title">
+      <div class="modal-card modal-wide">
+        <div class="modal-header">
+          <div>
+            <span class="mono-label">CAMPUS HOSPITALARIO · PLANTA BAJA</span>
+            <h2 id="map-title">Plano General de Edificios</h2>
+          </div>
+          <button class="modal-close" data-close-modal="map-modal" type="button" aria-label="Cerrar">×</button>
+        </div>
+        <div class="modal-body map-modal-body">
+          <canvas id="minimap-canvas" width="960" height="580" aria-label="Mapa general del hospital"></canvas>
+          <div class="map-legend-bar">
+            <span><i class="dot dot-player"></i> Bebé</span>
+            <span><i class="dot dot-npc"></i> Personajes</span>
+            <span><i class="dot dot-poi"></i> Pista pendiente</span>
+            <span><i class="dot dot-done"></i> Resuelto</span>
+            <span><i class="dot dot-lock"></i> Puerta cerrada</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- CLUE JOURNAL OVERLAY -->
+    <div id="journal-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="journal-title">
+      <div class="modal-card">
+        <div class="modal-header">
+          <div>
+            <span class="mono-label">REGISTRO DE AVENTURA</span>
+            <h2 id="journal-title">Cuaderno de Pistas</h2>
+          </div>
+          <button class="modal-close" data-close-modal="journal-modal" type="button" aria-label="Cerrar">×</button>
+        </div>
+        <div id="journal-body" class="modal-body journal-body"></div>
+      </div>
+    </div>
+
+    <!-- VICTORY SCREEN -->
+    <section id="victory-screen" class="overlay-screen hidden" aria-label="Has salido del hospital">
+      <div class="title-card victory-card">
+        <div class="blueprint-meta">
+          <span>AVDA. DE CÓRDOBA · METRO LÍNEA 3</span>
+          <span>¡PRIMERA AVENTURA COMPLETADA!</span>
+        </div>
+        <div class="victory-header">
+          <span class="exit-badge">¡LIBERTAD EN MADRID!</span>
+          <span id="vic-record" class="record-badge hidden">★ ¡NUEVO RÉCORD!</span>
+          <h1>¡El bebé ha salido del 12 de Octubre!</h1>
+          <p class="title-lead">
+            Las puertas correderas del Edificio Azul se abren a la mañana soleada de Madrid.
+            Tu familia te espera emocionada junto a <strong>Metro Hospital 12 de Octubre (L3)</strong>.
+          </p>
+        </div>
+        <div class="victory-stats">
+          <div class="stat-box">
+            <span class="mono-label">TIEMPO TOTAL</span>
+            <strong id="vic-time" class="mono-value">00:00</strong>
+          </div>
+          <div class="stat-box">
+            <span class="mono-label">SALAS EXPLORADAS</span>
+            <strong id="vic-rooms" class="mono-value">12/12</strong>
+          </div>
+          <div class="stat-box">
+            <span class="mono-label">PERSONAJES</span>
+            <strong id="vic-npcs" class="mono-value">0/10</strong>
+          </div>
+          <div class="stat-box">
+            <span class="mono-label">APODO</span>
+            <strong id="vic-rank" class="rank-value">Bebé Explorador</strong>
+          </div>
+        </div>
+        <div class="title-actions">
+          <button id="btn-replay" class="btn-primary" type="button">Jugar de nuevo</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Scripts (100% offline, zero external CDN required) -->
+  <script src="js/audio.js"></script>
+  <script src="js/mapData.js"></script>
+  <script src="js/npcs.js"></script>
+  <script src="js/engine3d.js"></script>
+  <script src="js/puzzles.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>
